@@ -68,14 +68,71 @@ class SearchHome extends StatefulWidget {
 }
 
 class _SearchHomeState extends State<SearchHome> {
+  final _scaffoldKey = GlobalKey<ScaffoldState>();
   final search = TextEditingController();
   bool searching = false;
   bool hasSearched = false;
   String? searchError;
   List<Map<String, dynamic>> results = [];
+  Uri? _directWebsiteUri(String value) {
+    final input = value.trim();
+
+    if (input.isEmpty || RegExp(r'\s').hasMatch(input)) {
+      return null;
+    }
+
+    final explicit = RegExp(
+      r'^https?://',
+      caseSensitive: false,
+    ).hasMatch(input);
+
+    final uri = Uri.tryParse(explicit ? input : 'https://$input');
+
+    if (uri == null ||
+        !['http', 'https'].contains(uri.scheme) ||
+        uri.userInfo.isNotEmpty ||
+        uri.host.isEmpty) {
+      return null;
+    }
+
+    final domain = RegExp(
+      r'^(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?\.)+[a-zA-Z]{2,63}$',
+    );
+
+    if (!domain.hasMatch(uri.host)) {
+      return null;
+    }
+
+    return uri;
+  }
+
   Future<void> runSearch() async {
     final query = search.text.trim();
     if (query.isEmpty) return;
+
+    final website = _directWebsiteUri(query);
+
+    if (website != null) {
+      try {
+        final opened = await launchUrl(
+          website,
+          mode: LaunchMode.platformDefault,
+          webOnlyWindowName: '_self',
+        );
+
+        if (!opened) {
+          throw Exception("Unable to open website");
+        }
+      } catch (_) {
+        if (!mounted) return;
+        setState(() {
+          searching = false;
+          searchError = "Unable to open this website.";
+          results = [];
+        });
+      }
+      return;
+    }
     setState(() {
       searching = true;
       hasSearched = true;
@@ -84,7 +141,7 @@ class _SearchHomeState extends State<SearchHome> {
     });
     try {
       final uri = Uri.parse(
-        "http://127.0.0.1:8101/api/search",
+        "http://127.0.0.1:8100/api/search",
       ).replace(queryParameters: {"q": query});
       final response = await http.get(uri).timeout(const Duration(seconds: 12));
       if (response.statusCode != 200) {
@@ -109,6 +166,88 @@ class _SearchHomeState extends State<SearchHome> {
     }
   }
 
+  Widget _menuSection(String title) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 12, 20, 6),
+      child: Text(
+        title,
+        style: const TextStyle(
+          color: Colors.cyanAccent,
+          fontSize: 11,
+          fontWeight: FontWeight.bold,
+          letterSpacing: 2,
+        ),
+      ),
+    );
+  }
+
+  Widget _menuItem(IconData icon, String title) {
+    return ListTile(
+      dense: true,
+      leading: Icon(icon, color: Colors.cyanAccent),
+      title: Text(title),
+      trailing: const Icon(
+        Icons.chevron_right,
+        size: 16,
+        color: Colors.white38,
+      ),
+      onTap: () {
+        Navigator.of(context).pop();
+        _openMenuPage(title);
+      },
+    );
+  }
+
+  void _openMenuPage(String title) {
+    if (title == "Search Home") {
+      setState(() {
+        search.clear();
+        results = [];
+        hasSearched = false;
+        searchError = null;
+        category = "Web";
+      });
+      return;
+    }
+
+    final descriptions = <String, String>{
+      "Search History": "Local search history is coming soon.",
+      "Saved Websites":
+          "Save and organize your favorite websites. Coming soon.",
+      "999 Browser": "Discover the independent 999 Browser. Coming soon.",
+      "Search Settings": "Personalized search settings are coming soon.",
+      "999 Signal Lab":
+          "Premium market intelligence for 999 Network members. Live scanner access is not included in free search.",
+      "Our Applications":
+          "Discover the 999 Network software collection. Application directory coming soon.",
+      "Become a Member":
+          "999 Network annual membership: \$99. Registration is coming soon.",
+      "Member Sign In": "Secure membership sign-in is coming soon.",
+      "Submit a Website":
+          "Submit your website for Commonweb indexing. Website submission is coming soon.",
+      "Privacy Policy":
+          "The complete 999 Search privacy policy is being prepared.",
+      "About 999 Search":
+          "999 Search is an independent search engine powered by the 999 Commonweb index.",
+      "Contact Us": "Official contact information is coming soon.",
+    };
+
+    showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        backgroundColor: const Color(0xFF0B1930),
+        title: Text(title, style: const TextStyle(color: Colors.cyanAccent)),
+        content: Text(descriptions[title] ?? "Coming soon."),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: const Text("Close"),
+          ),
+        ],
+      ),
+    );
+  }
+
   String category = "Web";
   @override
   Widget build(BuildContext context) {
@@ -123,6 +262,7 @@ class _SearchHomeState extends State<SearchHome> {
       "AI Answer",
     ];
     return Scaffold(
+      key: _scaffoldKey,
       backgroundColor: const Color(0xFF030B1C),
       appBar: AppBar(
         backgroundColor: Colors.transparent,
@@ -134,8 +274,72 @@ class _SearchHomeState extends State<SearchHome> {
           ),
         ],
       ),
-      drawer: const Drawer(
-        child: SafeArea(child: Center(child: Text("999 Search"))),
+      drawer: Drawer(
+        backgroundColor: const Color(0xFF071B40),
+        child: SafeArea(
+          child: ListView(
+            padding: EdgeInsets.zero,
+            children: [
+              const Padding(
+                padding: EdgeInsets.all(24),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      "999 SEARCH",
+                      style: TextStyle(
+                        color: Colors.cyanAccent,
+                        fontSize: 28,
+                        fontWeight: FontWeight.w900,
+                      ),
+                    ),
+                    SizedBox(height: 8),
+                    Text(
+                      "EXPLORE. DISCOVER. KNOW. BE FREE.",
+                      style: TextStyle(color: Colors.white70, fontSize: 10),
+                    ),
+                  ],
+                ),
+              ),
+              const Divider(),
+              _menuSection("SEARCH"),
+              _menuItem(Icons.home_outlined, "Search Home"),
+              _menuItem(Icons.history, "Search History"),
+              _menuItem(Icons.bookmark_border, "Saved Websites"),
+              _menuItem(Icons.public, "999 Browser"),
+              _menuItem(Icons.settings_outlined, "Search Settings"),
+              const Divider(),
+              _menuSection("999 NETWORK"),
+              _menuItem(Icons.show_chart, "999 Signal Lab"),
+              _menuItem(Icons.apps, "Our Applications"),
+              _menuItem(Icons.workspace_premium, "Become a Member"),
+              _menuItem(Icons.login, "Member Sign In"),
+              const Divider(),
+              _menuSection("INFORMATION"),
+              _menuItem(Icons.language, "Submit a Website"),
+              _menuItem(Icons.verified_user_outlined, "Privacy Policy"),
+              _menuItem(Icons.info_outline, "About 999 Search"),
+              _menuItem(Icons.mail_outline, "Contact Us"),
+              const Divider(),
+              const Padding(
+                padding: EdgeInsets.all(20),
+                child: Column(
+                  children: [
+                    Text(
+                      "Powered by 999 Commonweb",
+                      style: TextStyle(color: Colors.cyanAccent),
+                    ),
+                    SizedBox(height: 8),
+                    Text(
+                      "Version 1.0.0",
+                      style: TextStyle(color: Colors.white54),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
       body: SafeArea(
         child: Center(
@@ -205,7 +409,7 @@ class _SearchHomeState extends State<SearchHome> {
                       controller: search,
                       onSubmitted: (_) => runSearch(),
                       decoration: InputDecoration(
-                        hintText: "Search the world without limits...",
+                        hintText: "Search or enter a website address...",
                         prefixIcon: const Icon(Icons.search),
                         suffixIcon: const Icon(Icons.mic_none),
                         filled: true,
@@ -285,7 +489,7 @@ class _SearchHomeState extends State<SearchHome> {
                                 width: mobile ? 65 : 95,
                                 child: Column(
                                   children: [
-                                    _IC391IconCircle(
+                                    _Search999IconCircle(
                                       radius: 28,
                                       backgroundColor: category == item
                                           ? Colors.blue
@@ -336,10 +540,16 @@ class _SearchHomeState extends State<SearchHome> {
       bottomNavigationBar: mobile
           ? NavigationBar(
               selectedIndex: 0,
-              onDestinationSelected: (_) {},
+              onDestinationSelected: (index) {
+                if (index == 4) {
+                  _scaffoldKey.currentState?.openDrawer();
+                } else if (index != 0) {
+                  _openMenuPage(["Search", "Images", "News", "Videos"][index]);
+                }
+              },
               destinations: [
                 NavigationDestination(
-                  icon: const _IC391IconCircle(
+                  icon: const _Search999IconCircle(
                     radius: 14,
                     backgroundColor: Color(0xFF071B40),
                     child: Icon(
@@ -351,7 +561,7 @@ class _SearchHomeState extends State<SearchHome> {
                   label: "Search",
                 ),
                 NavigationDestination(
-                  icon: const _IC391IconCircle(
+                  icon: const _Search999IconCircle(
                     radius: 14,
                     backgroundColor: Color(0xFF071B40),
                     child: Icon(
@@ -363,7 +573,7 @@ class _SearchHomeState extends State<SearchHome> {
                   label: "Images",
                 ),
                 NavigationDestination(
-                  icon: const _IC391IconCircle(
+                  icon: const _Search999IconCircle(
                     radius: 14,
                     backgroundColor: Color(0xFF071B40),
                     child: Icon(
@@ -375,7 +585,7 @@ class _SearchHomeState extends State<SearchHome> {
                   label: "News",
                 ),
                 NavigationDestination(
-                  icon: const _IC391IconCircle(
+                  icon: const _Search999IconCircle(
                     radius: 14,
                     backgroundColor: Color(0xFF071B40),
                     child: Icon(
@@ -387,7 +597,7 @@ class _SearchHomeState extends State<SearchHome> {
                   label: "Videos",
                 ),
                 NavigationDestination(
-                  icon: const _IC391IconCircle(
+                  icon: const _Search999IconCircle(
                     radius: 14,
                     backgroundColor: Color(0xFF071B40),
                     child: Icon(Icons.menu, color: Color(0xFF21D8FF), size: 19),
@@ -504,8 +714,8 @@ class _GenesisPanel extends StatelessWidget {
   }
 }
 
-class _IC391IconCircle extends StatelessWidget {
-  const _IC391IconCircle({
+class _Search999IconCircle extends StatelessWidget {
+  const _Search999IconCircle({
     required this.radius,
     required this.backgroundColor,
     required this.child,
