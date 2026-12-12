@@ -84687,7 +84687,7 @@ case 8:s=1
 break
 case 4:m.av(new A.amP(m))
 p=11
-j=A.ft("http://127.0.0.1:8100/api/search",0,null).Xz(A.ak(["q",c],t.N,t.z))
+j=A.ft("https://agent009.tail49e2f2.ts.net:10000/api/public/search",0,null).Xz(A.ak(["q",c],t.N,t.z))
 s=14
 return A.T(A.aPj(j).IL(B.E4),$async$qJ)
 case 14:i=a1
