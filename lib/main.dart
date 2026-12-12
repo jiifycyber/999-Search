@@ -141,7 +141,7 @@ class _SearchHomeState extends State<SearchHome> {
     });
     try {
       final uri = Uri.parse(
-        "http://127.0.0.1:8100/api/search",
+        "https://agent009.tail49e2f2.ts.net:10000/api/public/search",
       ).replace(queryParameters: {"q": query});
       final response = await http.get(uri).timeout(const Duration(seconds: 12));
       if (response.statusCode != 200) {
